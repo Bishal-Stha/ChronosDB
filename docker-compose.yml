@@ -1,0 +1,38 @@
+version: '3.8'
+
+services:
+  node1:
+    build: .
+    container_name: chronos_node1
+    environment:
+      - NODE_ID=node1
+      - PORT=8000
+      - TCP_PORT=9000
+      - PEERS=node2:node2:9000,node3:node3:9000
+    ports:
+      - "8001:8000"
+      - "9001:9000"
+
+  node2:
+    build: .
+    container_name: chronos_node2
+    environment:
+      - NODE_ID=node2
+      - PORT=8000
+      - TCP_PORT=9000
+      - PEERS=node1:node1:9000,node3:node3:9000
+    ports:
+      - "8002:8000"
+      - "9002:9000"
+
+  node3:
+    build: .
+    container_name: chronos_node3
+    environment:
+      - NODE_ID=node3
+      - PORT=8000
+      - TCP_PORT=9000
+      - PEERS=node1:node1:9000,node2:node2:9000
+    ports:
+      - "8003:8000"
+      - "9003:9000"
