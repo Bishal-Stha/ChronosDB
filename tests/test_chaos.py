@@ -9,40 +9,38 @@ import subprocess
 import time
 import shutil
 
+import signal
 @pytest.fixture(scope="module")
-def cluster():
-    # Setup 3 nodes
-    base_dir = "/tmp/chronos_chaos_cluster"
-    if os.path.exists(base_dir):
-        shutil.rmtree(base_dir)
-    os.makedirs(base_dir)
+def cluster(tmp_path_factory):
+    base_dir = tmp_path_factory.mktemp("chronos_chaos_cluster")
 
     env1 = os.environ.copy()
-    env1.update({"NODE_ID": "node1", "PORT": "8001", "TCP_PORT": "9001", "PEERS": "node2:localhost:9002,node3:localhost:9003"})
+    env1.update({"NODE_ID": "node1", "PORT": "8101", "TCP_PORT": "9101", "PEERS": "node2:localhost:9102,node3:localhost:9103"})
     
     env2 = os.environ.copy()
-    env2.update({"NODE_ID": "node2", "PORT": "8002", "TCP_PORT": "9002", "PEERS": "node1:localhost:9001,node3:localhost:9003"})
+    env2.update({"NODE_ID": "node2", "PORT": "8102", "TCP_PORT": "9102", "PEERS": "node1:localhost:9101,node3:localhost:9103"})
 
     env3 = os.environ.copy()
-    env3.update({"NODE_ID": "node3", "PORT": "8003", "TCP_PORT": "9003", "PEERS": "node1:localhost:9001,node2:localhost:9002"})
+    env3.update({"NODE_ID": "node3", "PORT": "8103", "TCP_PORT": "9103", "PEERS": "node1:localhost:9101,node2:localhost:9102"})
 
     uvicorn_bin = "/home/ubuntu/.hermes/installs/5f0a1ff4045d044e/environments/5456254114604c75ba8e317b04979ccb/venv/bin/uvicorn"
-    p1 = subprocess.Popen([uvicorn_bin, "chronos.gateway:app", "--port", "8001"], env=env1)
-    p2 = subprocess.Popen([uvicorn_bin, "chronos.gateway:app", "--port", "8002"], env=env2)
-    p3 = subprocess.Popen([uvicorn_bin, "chronos.gateway:app", "--port", "8003"], env=env3)
+    p1 = subprocess.Popen([uvicorn_bin, "chronos.gateway:app", "--port", "8101"], env=env1, preexec_fn=os.setsid)
+    p2 = subprocess.Popen([uvicorn_bin, "chronos.gateway:app", "--port", "8102"], env=env2, preexec_fn=os.setsid)
+    p3 = subprocess.Popen([uvicorn_bin, "chronos.gateway:app", "--port", "8103"], env=env3, preexec_fn=os.setsid)
 
     time.sleep(3) # wait for startup & election
     yield [p1, p2, p3]
 
     for p in [p1, p2, p3]:
-        p.terminate()
-        p.wait()
-    if os.path.exists(base_dir):
-        shutil.rmtree(base_dir)
+        try:
+            os.killpg(os.getpgid(p.pid), signal.SIGTERM)
+            p.wait(timeout=2)
+        except Exception:
+            p.kill()
 
 @pytest.mark.asyncio
 async def test_chaos_cluster_replication_and_failover(cluster):
-    ports = [8001, 8002, 8003]
+    ports = [8101, 8102, 8103]
     client = httpx.AsyncClient(timeout=5.0)
 
     # Find leader by querying /health on all ports
