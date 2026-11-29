@@ -116,7 +116,7 @@ class RaftNode:
                 try:
                     resp = await self._send_tcp(phost, pport, payload)
                     if resp:
-                        if resp.get("term") > self.current_term:
+                        if resp.get("term", 0) > self.current_term:
                             self.current_term = resp["term"]
                             self.state = "Follower"
                             self.voted_for = None
